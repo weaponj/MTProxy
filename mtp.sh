@@ -167,6 +167,20 @@ service_status() {
     fi
 }
 
+service_logs() {
+    echo -e "${Blue}=== ${SERVICE_NAME} 最近 50 条日志 ===${Nc}"
+    if [[ "$INIT_SYSTEM" == "systemd" ]]; then
+        journalctl -u "${SERVICE_NAME}" -n 50 --no-pager || true
+    else
+        rc-service "${SERVICE_NAME}" status || true
+        if [[ -f "/var/log/${SERVICE_NAME}.log" ]]; then
+            tail -n 50 "/var/log/${SERVICE_NAME}.log" || true
+        else
+            echo -e "${Yellow}未找到 /var/log/${SERVICE_NAME}.log${Nc}"
+        fi
+    fi
+}
+
 remove_service_file() {
     if [[ "$INIT_SYSTEM" == "systemd" ]]; then
         rm -f /etc/systemd/system/${SERVICE_NAME}.service
@@ -264,8 +278,14 @@ install_mtp() {
     echo -e "${Yellow}请选择版本：${Nc}"
     echo -e "1) Go 版     (9seconds - 推荐)"
     echo -e "2) Python 版 (alexbers - 兼容)"
-    read -p "选择 [1-2]: " core_choice
-    [[ "$core_choice" == "2" ]] && install_py_version "$OLD_PORT" || install_go_version "$OLD_PORT"
+    local core_choice
+    read -r -p "选择核心 [1-2，0 返回]: " core_choice || return
+    case "$core_choice" in
+        1) install_go_version "$OLD_PORT" ;;
+        2) install_py_version "$OLD_PORT" ;;
+        0|'') return 0 ;;
+        *) echo '无效选项，未执行安装。' ;;
+    esac
 }
 
 install_go_version() {
@@ -451,66 +471,96 @@ show_info() {
 
 # --- 菜单界面 ---
 
+pause_menu() {
+    echo ""
+    read -r -p "按回车键返回菜单..." _
+}
+
 menu() {
-    clear
-    echo -e "${Green}MTProxy (Go/Python) 多版本脚本${Nc}"
-    echo -e "脚本版本: ${Yellow}${SCRIPT_VERSION}${Nc}"
-    echo -e "运行环境: ${Yellow}${OS_NAME}${Nc}"
-    echo -e "----------------------------------"
-
-    if service_is_active; then
-        CURRENT_CORE="未知"
-        [[ -f "${CONFIG_DIR}/config" ]] && source "${CONFIG_DIR}/config" && CURRENT_CORE=$CORE
-        echo -e "服务状态: ${Green}● 运行中 (${CURRENT_CORE}版)${Nc}"
-    elif [[ -f "/etc/systemd/system/${SERVICE_NAME}.service" || -f "/etc/init.d/${SERVICE_NAME}" ]]; then
-        echo -e "服务状态: ${Yellow}○ 已安装 (已停止)${Nc}"
-    else
-        echo -e "服务状态: ${Red}○ 未安装${Nc}"
-    fi
-
-    echo -e "----------------------------------"
-    echo -e "1. 安装 / 重置"
-    echo -e "2. 修改 端口/域名"
-    echo -e "3. 查看 链接信息"
-    echo -e "4. 更新 脚本"
-    echo -e "5. 重启 服务"
-    echo -e "6. 停止 服务"
-    echo -e "7. 卸载"
-    echo -e "0. 退出"
-    echo -e "----------------------------------"
-    read -p "请选择 [0-7]: " choice
-    case "$choice" in
-        1) install_mtp ;;
-        2)
-            if [ ! -f "${CONFIG_DIR}/config" ]; then echo -e "${Red}未安装！${Nc}"; sleep 1; menu; fi
-            source "${CONFIG_DIR}/config"
-            OLD_PORT="$PORT"
-            install_mtp "$OLD_PORT" ;;
-        3) show_info ;;
-        4) update_script ;;
-        5)
-            if service_restart && service_is_active; then
-                echo -e "${Green}服务已重启${Nc}"
-            else
-                echo -e "${Red}服务重启失败${Nc}"
-                service_status
-            fi ;;
-        6)
-            if service_stop; then
-                echo -e "${Yellow}服务已停止${Nc}"
-            else
-                echo -e "${Red}服务停止失败${Nc}"
-                service_status
-            fi ;;
-        7)
-            [[ -f "${CONFIG_DIR}/config" ]] && source "${CONFIG_DIR}/config" && close_port "$PORT"
-            service_stop 2>/dev/null || true
-            service_disable 2>/dev/null || true
-            remove_service_file
-            rm -rf "$CONFIG_DIR" "$BIN_PATH" "$PY_DIR" "$MTP_CMD"
-            echo -e "${Green}已彻底卸载。${Nc}" ;;
-        *) exit 0 ;;
-    esac
+    local choice confirm state core installed label key value
+    local CORE PORT DOMAIN
+    while true; do
+        [[ -t 1 && -n ${TERM:-} && $TERM != dumb ]] && clear
+        CORE='' PORT='' DOMAIN='' installed=no
+        if [[ -f ${CONFIG_DIR}/config ]]; then
+            while IFS='=' read -r key value; do
+                case "$key" in
+                    CORE) CORE=$value ;;
+                    PORT) PORT=$value ;;
+                    DOMAIN) DOMAIN=$value ;;
+                esac
+            done < "${CONFIG_DIR}/config"
+        fi
+        case "$CORE" in
+            GO) core=Go ;;
+            PY) core=Python ;;
+            *) core=未知 ;;
+        esac
+        if service_is_active 2>/dev/null; then
+            state="${Green}● 运行中${Nc}" installed=yes
+        elif [[ -f /etc/systemd/system/${SERVICE_NAME}.service || -f /etc/init.d/${SERVICE_NAME} ]]; then
+            state="${Yellow}○ 未运行${Nc}" installed=yes
+        elif [[ -f ${CONFIG_DIR}/config ]]; then
+            state="${Yellow}仅有配置${Nc}" installed=yes
+        else
+            state="${Yellow}○ 未安装${Nc}"
+        fi
+        label='安装 MTProxy'
+        [[ $installed == yes ]] && label='重装 / 切换核心'
+        echo -e "${Green}MTProxy 管理${Nc}     v${SCRIPT_VERSION}"
+        printf '系统  %s · %s\n' "$OS_NAME" "$INIT_SYSTEM"
+        echo -e "状态  $state"
+        if [[ $installed == yes ]]; then
+            printf '核心  %s    端口  %s\n域名  %s\n' "$core" "${PORT:-未知}" "${DOMAIN:-未知}"
+        fi
+        echo -e "${Blue}── 代理配置 ───────────────────${Nc}"
+        echo -e "  ${Green}1${Nc}  $label"
+        echo -e "  ${Green}2${Nc}  重设端口 / 域名（重装）"
+        echo -e "  ${Green}3${Nc}  查看代理链接"
+        echo -e "  ${Green}4${Nc}  更新管理脚本"
+        echo -e "${Blue}── 服务管理 ───────────────────${Nc}"
+        echo -e "  ${Green}5${Nc}  启动 / 重启服务"
+        echo -e "  ${Green}6${Nc}  停止服务"
+        echo -e "  ${Red}7${Nc}  卸载 MTProxy"
+        echo -e "  ${Green}8${Nc}  查看服务日志"
+        echo -e "───────────────────────────────"
+        echo -e "  ${Yellow}0${Nc}  退出"
+        read -r -p '请选择 [0-8]: ' choice || return 0
+        if [[ $installed == no && $choice == [23567] ]]; then
+            echo '尚未安装，请先选择 1。'
+            pause_menu || return 0
+            continue
+        fi
+        case "$choice" in
+            1|2)
+                if [[ $installed == yes ]]; then
+                    read -r -p '重装会覆盖配置并更换密钥，继续？[y/N]: ' confirm || return 0
+                    [[ $confirm == [yY] ]] || continue
+                fi
+                install_mtp "$PORT" ;;
+            3)
+                if [[ -f ${CONFIG_DIR}/config ]]; then show_info; else echo '未找到代理配置。'; fi ;;
+            4) update_script ;;
+            5)
+                if service_restart && service_is_active; then echo '服务已启动。'; else service_status; fi ;;
+            6)
+                if service_stop; then echo '服务已停止。'; else service_status; fi ;;
+            7)
+                read -r -p '确认卸载并删除配置和密钥？[y/N]: ' confirm || return 0
+                [[ $confirm == [yY] ]] || continue
+                [[ $PORT =~ ^[0-9]{1,5}$ ]] && close_port "$PORT"
+                service_stop 2>/dev/null || true
+                service_disable 2>/dev/null || true
+                remove_service_file
+                rm -rf "$CONFIG_DIR" "$BIN_PATH" "$PY_DIR" "$MTP_CMD" && echo '已卸载。'
+                return ;;
+            8) service_logs ;;
+            0) return 0 ;;
+            '') continue ;;
+            *) echo '无效选项，请输入 0-8。' ;;
+        esac
+        pause_menu || return 0
+    done
 }
 
 check_root
