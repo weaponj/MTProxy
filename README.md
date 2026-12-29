@@ -1,6 +1,6 @@
 # MTProxy
 
-MTProxy（Go / Python）一键安装与管理脚本（当前版本 `2026.6.13`）。
+MTProxy（Go / Python）一键安装与管理脚本（当前版本 `2026.12.29`）。
 
 ## 一键安装
 
@@ -31,5 +31,5 @@ bash <(curl -LfsS https://raw.githubusercontent.com/weaponj/MTProxy/main/mtp.sh)
 - 快捷命令：`/usr/local/bin/mtp`
 - Go 二进制：`/usr/local/bin/mtg`
 - Python 目录：`/opt/mtprotoproxy`
-- 配置文件：`/etc/mtg/config`
+- 配置文件：`/etc/mtg/config`、`/etc/mtg/mtg.toml`（Go 版，默认 `tolerate-time-skewness = "30s"` 以兼容时钟略有偏移的服务器）
 - 服务名：`mtg`

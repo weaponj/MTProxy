@@ -20,7 +20,7 @@ CONFIG_DIR="/etc/mtg"
 SERVICE_NAME="mtg"
 INIT_SYSTEM=""
 OS_NAME=""
-SCRIPT_VERSION="2026.6.13"
+SCRIPT_VERSION="2026.12.29"
 SCRIPT_URL="https://raw.githubusercontent.com/weaponj/MTProxy/main/mtp.sh"
 
 check_root() { [[ "$(id -u)" != "0" ]] && echo -e "${Red}错误: 请以 root 运行！${Nc}" && exit 1; }
@@ -74,7 +74,7 @@ write_service_file() {
 Description=MTProxy Service
 After=network.target
 [Service]
-ExecStart=${BIN_PATH} simple-run 0.0.0.0:${PORT} ${SECRET}
+ExecStart=${BIN_PATH} run ${CONFIG_DIR}/mtg.toml
 Restart=always
 [Install]
 WantedBy=multi-user.target
@@ -105,7 +105,7 @@ EOF
         if [[ "$CORE" == "GO" ]]; then
             cat >> /etc/init.d/${SERVICE_NAME} <<EOF
 command="${BIN_PATH}"
-command_args="simple-run 0.0.0.0:${PORT} ${SECRET}"
+command_args="run ${CONFIG_DIR}/mtg.toml"
 EOF
         else
             cat >> /etc/init.d/${SERVICE_NAME} <<EOF
@@ -208,6 +208,40 @@ close_port() {
     iptables -D INPUT -p tcp --dport ${PORT} -j ACCEPT 2>/dev/null
 }
 
+download_file() {
+    local url="$1"
+    local dest="$2"
+    if command -v curl >/dev/null 2>&1; then
+        curl -LfsS "$url" -o "$dest" && return 0
+    fi
+    if command -v wget >/dev/null 2>&1; then
+        wget -qO "$dest" "$url" && return 0
+    fi
+    return 1
+}
+
+write_mtg_toml() {
+    local PORT="$1"
+    local SECRET="$2"
+    mkdir -p "$CONFIG_DIR"
+    cat > "${CONFIG_DIR}/mtg.toml" <<EOF
+secret = "${SECRET}"
+bind-to = "0.0.0.0:${PORT}"
+concurrency = 8192
+prefer-ip = "prefer-ipv6"
+tolerate-time-skewness = "30s"
+allow-fallback-on-unknown-dc = true
+
+[defense.anti-replay]
+enabled = true
+max-size = "1mib"
+error-rate = 0.001
+
+[defense.blocklist]
+enabled = false
+EOF
+}
+
 update_script() {
     echo -e "${Blue}正在从远程更新脚本...${Nc}"
     TMP_FILE=$(mktemp)
@@ -238,11 +272,24 @@ install_go_version() {
     local OLD_PORT="$1"
     install_base_deps
     ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
-    VERSION=$(curl -s https://api.github.com/repos/9seconds/mtg/releases/latest | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
-    VERSION=${VERSION:-"v2.2.8"}
-    echo -e "${Blue}正在下载 Go 核心...${Nc}"
-    wget -qO- "https://github.com/9seconds/mtg/releases/download/${VERSION}/mtg-${VERSION#v}-linux-${ARCH}.tar.gz" | tar xz -C /tmp
-    mv /tmp/mtg-*/mtg "$BIN_PATH" && chmod +x "$BIN_PATH"
+    VERSION=$(curl -fsSL --max-time 10 https://api.github.com/repos/9seconds/mtg/releases/latest 2>/dev/null | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
+    VERSION=${VERSION:-"v2.3.0"}
+    echo -e "${Blue}正在下载 Go 核心 (${VERSION})...${Nc}"
+    local TMP_DIR
+    TMP_DIR=$(mktemp -d)
+    local TGZ_URL="https://github.com/9seconds/mtg/releases/download/${VERSION}/mtg-${VERSION#v}-linux-${ARCH}.tar.gz"
+    if ! download_file "$TGZ_URL" "${TMP_DIR}/mtg.tar.gz"; then
+        rm -rf "$TMP_DIR"
+        echo -e "${Red}错误: Go 核心下载失败 (${TGZ_URL})${Nc}"
+        exit 1
+    fi
+    if ! tar xzf "${TMP_DIR}/mtg.tar.gz" -C "$TMP_DIR"; then
+        rm -rf "$TMP_DIR"
+        echo -e "${Red}错误: Go 核心解压失败${Nc}"
+        exit 1
+    fi
+    mv "${TMP_DIR}"/mtg-*/mtg "$BIN_PATH" && chmod +x "$BIN_PATH"
+    rm -rf "$TMP_DIR"
 
     mkdir -p "$CONFIG_DIR"
     read -p "伪装域名 (默认: azure.microsoft.com): " DOMAIN
@@ -252,6 +299,7 @@ install_go_version() {
     PORT=${PORT:-$((10000 + RANDOM % 20000))}
 
     echo -e "CORE=GO\nPORT=${PORT}\nSECRET=${SECRET}\nDOMAIN=${DOMAIN}" > "${CONFIG_DIR}/config"
+    write_mtg_toml "$PORT" "$SECRET"
 
     rm -rf "$PY_DIR"
     write_service_file "GO" "$PORT" "$SECRET"
@@ -279,12 +327,14 @@ install_py_core() {
         mkdir -p "$PY_DIR"
     fi
 
-    wget -qO "${PY_DIR}/mtprotoproxy.py" "https://raw.githubusercontent.com/alexbers/mtprotoproxy/master/mtprotoproxy.py"
+    local PY_RAW="https://raw.githubusercontent.com/alexbers/mtprotoproxy/master"
     mkdir -p "${PY_DIR}/pyaes"
-    wget -qO "${PY_DIR}/pyaes/__init__.py" "https://raw.githubusercontent.com/alexbers/mtprotoproxy/master/pyaes/__init__.py"
-    wget -qO "${PY_DIR}/pyaes/aes.py" "https://raw.githubusercontent.com/alexbers/mtprotoproxy/master/pyaes/aes.py"
-    wget -qO "${PY_DIR}/pyaes/blockfeeder.py" "https://raw.githubusercontent.com/alexbers/mtprotoproxy/master/pyaes/blockfeeder.py"
-    wget -qO "${PY_DIR}/pyaes/util.py" "https://raw.githubusercontent.com/alexbers/mtprotoproxy/master/pyaes/util.py"
+    for f in mtprotoproxy.py pyaes/__init__.py pyaes/aes.py pyaes/blockfeeder.py pyaes/util.py; do
+        if ! download_file "${PY_RAW}/${f}" "${PY_DIR}/${f}"; then
+            echo -e "${Red}错误: 下载 ${f} 失败，请检查网络。${Nc}"
+            exit 1
+        fi
+    done
 }
 
 install_py_version() {
