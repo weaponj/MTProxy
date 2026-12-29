@@ -5,7 +5,7 @@ MTProxy（Go / Python）一键安装与管理脚本（当前版本 `2026.6.13`�
 ## 一键安装
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/weaponj/MTProxy/main/mtp.sh -o /usr/local/bin/mtp && chmod +x /usr/local/bin/mtp && mtp
+bash <(curl -LfsS https://raw.githubusercontent.com/weaponj/MTProxy/main/mtp.sh)
 ```
 
 安装完成后，直接输入 `mtp` 即可打开管理菜单。

@@ -211,12 +211,15 @@ close_port() {
 update_script() {
     echo -e "${Blue}正在从远程更新脚本...${Nc}"
     TMP_FILE=$(mktemp)
-    if wget -qO "$TMP_FILE" "$SCRIPT_URL"; then
+    if curl -LfsS "$SCRIPT_URL" -o "$TMP_FILE" || wget -qO "$TMP_FILE" "$SCRIPT_URL"; then
         mv "$TMP_FILE" "$MTP_CMD" && chmod +x "$MTP_CMD"
-        cp "$MTP_CMD" "$0" 2>/dev/null
+        if [[ -f "$0" && "$0" != "$MTP_CMD" && "$0" != /dev/fd/* && "$0" != /proc/*/fd/* ]]; then
+            cp "$MTP_CMD" "$0" 2>/dev/null || true
+        fi
         echo -e "${Green}管理脚本更新成功！请重新运行。${Nc}"
         exit 0
     else
+        rm -f "$TMP_FILE"
         echo -e "${Red}更新失败，请检查网络。${Nc}"
     fi
 }
@@ -348,7 +351,7 @@ finish_install() {
         close_port "$OLD_PORT"
     fi
 
-    if wget -qO "$MTP_CMD" "$SCRIPT_URL"; then
+    if curl -LfsS "$SCRIPT_URL" -o "$MTP_CMD" || wget -qO "$MTP_CMD" "$SCRIPT_URL"; then
         chmod +x "$MTP_CMD"
     else
         echo -e "${Yellow}警告：管理脚本更新失败，但代理服务已安装成功。${Nc}"
