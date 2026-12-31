@@ -257,19 +257,26 @@ EOF
 }
 
 update_script() {
-    echo -e "${Blue}正在从远程更新脚本...${Nc}"
-    TMP_FILE=$(mktemp)
-    if curl -LfsS "$SCRIPT_URL" -o "$TMP_FILE" || wget -qO "$TMP_FILE" "$SCRIPT_URL"; then
-        mv "$TMP_FILE" "$MTP_CMD" && chmod +x "$MTP_CMD"
-        if [[ -f "$0" && "$0" != "$MTP_CMD" && "$0" != /dev/fd/* && "$0" != /proc/*/fd/* ]]; then
-            cp "$MTP_CMD" "$0" 2>/dev/null || true
-        fi
-        echo -e "${Green}管理脚本更新成功！请重新运行。${Nc}"
-        exit 0
-    else
-        rm -f "$TMP_FILE"
-        echo -e "${Red}更新失败，请检查网络。${Nc}"
+    local tmp url
+    url="${SCRIPT_URL}?update=$(date +%s)-${RANDOM}"
+    tmp=$(mktemp "${MTP_CMD}.XXXXXX") || { echo '更新失败：无法写入安装目录。'; return 1; }
+    echo '正在检查更新...'
+    if ! download_file "$url" "$tmp" || ! grep -q '^SCRIPT_VERSION=' "$tmp" ||
+       ! grep -q '^menu() {' "$tmp" || ! bash -n "$tmp"; then
+        rm -f "$tmp"
+        echo '下载或校验失败，原脚本未变。'; return 1
     fi
+    if [[ -x $MTP_CMD ]] && cmp -s "$tmp" "$MTP_CMD"; then
+        rm -f "$tmp"
+        echo '与远端内容一致，无需更新。'
+        [[ $0 -ef $MTP_CMD ]] && return 0
+    elif [[ -d $MTP_CMD ]] || ! chmod 755 "$tmp" || ! mv -f "$tmp" "$MTP_CMD"; then
+        rm -f "$tmp"
+        echo "更新失败：无法替换 $MTP_CMD。"; return 1
+    else
+        echo "已更新 $MTP_CMD，正在打开新菜单。"
+    fi
+    exec bash "$MTP_CMD"
 }
 
 valid_port() {
