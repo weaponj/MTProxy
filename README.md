@@ -18,7 +18,7 @@ bash <(curl -LfsS https://raw.githubusercontent.com/weaponj/MTProxy/main/mtp.sh)
 
 ## 菜单功能
 
-首页显示系统、服务状态、核心、端口和伪装域名，不显示密钥。保留原有快捷编号：
+首页显示服务状态、核心、端口和伪装域名，不显示密钥。保留原有快捷编号：
 
 1. 安装 / 重装或切换核心
 2. 重设端口 / 域名（沿用重装流程，会更换密钥）

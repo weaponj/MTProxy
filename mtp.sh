@@ -617,29 +617,20 @@ menu() {
         else
             state="${Yellow}○ 未安装${Nc}"
         fi
-        label='安装 MTProxy'
-        [[ $installed == yes ]] && label='重装 / 切换核心'
-        echo -e "${Green}MTProxy 管理${Nc}     v${SCRIPT_VERSION}"
-        printf '系统  %s · %s\n' "$OS_NAME" "$INIT_SYSTEM"
-        echo -e "状态  $state"
+        label='安装     '
+        [[ $installed == yes ]] && label='重装/换核'
+        echo -e "${Green}MTProxy${Nc} v${SCRIPT_VERSION}  $state"
         if [[ $installed == yes ]]; then
-            printf '核心  %s    端口  %s\n域名  %s\n' "$core" "${PORT:-未知}" "${DOMAIN:-未知}"
+            printf '%s · %s · %s\n' "$core" "${PORT:-未知}" "${DOMAIN:-未知}"
         fi
-        echo -e "${Blue}── 代理配置 ───────────────────${Nc}"
-        echo -e "  ${Green}1${Nc}  $label"
-        echo -e "  ${Green}2${Nc}  重设端口 / 域名（重装）"
-        echo -e "  ${Green}3${Nc}  查看代理链接"
-        echo -e "  ${Green}4${Nc}  更新管理脚本"
-        echo -e "${Blue}── 服务管理 ───────────────────${Nc}"
-        echo -e "  ${Green}5${Nc}  启动 / 重启服务"
-        echo -e "  ${Green}6${Nc}  停止服务"
-        echo -e "  ${Red}7${Nc}  卸载 MTProxy"
-        echo -e "  ${Green}8${Nc}  查看服务日志"
-        echo -e "  ${Green}9${Nc}  赞助频道 TAG（Python）"
-        echo -e " ${Green}10${Nc}  连接诊断 / BBR 状态"
-        echo -e "───────────────────────────────"
-        echo -e "  ${Yellow}0${Nc}  退出"
-        read -r -p '请选择 [0-10]: ' choice || return 0
+        echo '────────────────────────────'
+        echo -e "  ${Green}1${Nc} $label   ${Green}6${Nc} 停止"
+        echo -e "  ${Green}2${Nc} 端口/域名   ${Red}7${Nc} 卸载"
+        echo -e "  ${Green}3${Nc} 代理链接    ${Green}8${Nc} 日志"
+        echo -e "  ${Green}4${Nc} 更新脚本    ${Green}9${Nc} 赞助 TAG"
+        echo -e "  ${Green}5${Nc} 启动/重启  ${Green}10${Nc} 诊断"
+        echo -e "  ${Yellow}0${Nc} 退出"
+        read -r -p '选择: ' choice || return 0
         if [[ $installed == no && $choice == [23567] ]]; then
             echo '尚未安装，请先选择 1。'
             pause_menu || return 0
