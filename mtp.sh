@@ -395,11 +395,11 @@ diagnose() {
     printf 'TCP 拥塞控制：%s（可用：%s）\n' "${algo:-未知}" "${available:-未知}"
     load_config || { echo '配置缺失或异常，请检查核心、端口、域名和 ee 密钥。'; return 1; }
     echo 'Fake-TLS：密钥格式及域名匹配。'
-    service_is_active && echo '服务运行中' || echo '服务未运行，请查看菜单 8。'
+    service_is_active && echo '服务运行中' || echo '服务未运行，请查看日志。'
     if listening "$PORT"; then
         echo "本机 TCP $PORT 有监听。外网不通请检查安全组、防火墙和系统时间。"
     elif [[ $? == 2 ]]; then echo '无法读取监听信息。'
-    else echo "本机 TCP $PORT 未监听，请查看菜单 8。"; fi
+    else echo "本机 TCP $PORT 未监听，请查看日志。"; fi
 }
 
 # --- 核心安装逻辑 ---
@@ -572,7 +572,7 @@ finish_install() {
 show_info() {
     [[ ! -f "${CONFIG_DIR}/config" ]] && return
     local CORE PORT DOMAIN SECRET
-    load_config || { echo '配置或密钥异常，请运行菜单 10。'; return 1; }
+    load_config || { echo '配置或密钥异常，请运行菜单 8。'; return 1; }
 
     has_global_ipv6() {
         ip -6 addr show scope global 2>/dev/null | grep -q 'inet6'
@@ -636,18 +636,24 @@ menu() {
         else
             state="${Yellow}○ 未安装${Nc}"
         fi
-        label='安装     '
+        label='安装'
         [[ $installed == yes ]] && label='重装/换核'
-        echo -e "${Green}MTProxy${Nc} v${SCRIPT_VERSION}  $state"
+        echo -e "${Green}MTProxy 管理${Nc}     v${SCRIPT_VERSION}"
+        printf '系统  %s · %s\n' "$OS_NAME" "$INIT_SYSTEM"
+        echo -e "状态  $state"
         if [[ $installed == yes ]]; then
-            printf '%s · %s · %s\n' "$core" "${PORT:-未知}" "${DOMAIN:-未知}"
+            printf '核心  %s    端口  %s\n域名  %s\n' "$core" "${PORT:-未知}" "${DOMAIN:-未知}"
         fi
         echo '────────────────────────────'
-        echo -e "  ${Green}1${Nc} $label   ${Green}6${Nc} 停止"
-        echo -e "  ${Green}2${Nc} 端口/域名   ${Red}7${Nc} 卸载"
-        echo -e "  ${Green}3${Nc} 代理链接    ${Green}8${Nc} 日志"
-        echo -e "  ${Green}4${Nc} 更新脚本    ${Green}9${Nc} 赞助 TAG"
-        echo -e "  ${Green}5${Nc} 启动/重启  ${Green}10${Nc} 诊断"
+        echo -e "  ${Green}1${Nc} $label"
+        echo -e "  ${Green}2${Nc} 端口/域名"
+        echo -e "  ${Green}3${Nc} 代理链接"
+        echo -e "  ${Green}4${Nc} 更新脚本"
+        echo -e "  ${Green}5${Nc} 启动/重启"
+        echo -e "  ${Green}6${Nc} 停止"
+        echo -e "  ${Red}7${Nc} 卸载"
+        echo -e "  ${Green}8${Nc} 诊断/日志"
+        echo -e "  ${Green}9${Nc} 赞助 TAG"
         echo -e "  ${Yellow}0${Nc} 退出"
         read -r -p '选择: ' choice || return 0
         if [[ $installed == no && $choice == [23567] ]]; then
@@ -678,12 +684,15 @@ menu() {
                 remove_service_file
                 rm -rf "$CONFIG_DIR" "$BIN_PATH" "$PY_DIR" "$MTP_CMD" && echo '已卸载。'
                 return ;;
-            8) service_logs ;;
+            8)
+                diagnose || :
+                read -r -p '查看日志？[y/N]: ' confirm || return 0
+                [[ $confirm == [yY] ]] || continue
+                service_logs ;;
             9) manage_tag ;;
-            10) diagnose ;;
             0) return 0 ;;
             '') continue ;;
-            *) echo '无效选项，请输入 0-10。' ;;
+            *) echo '无效选项，请输入 0-9。' ;;
         esac
         pause_menu || return 0
     done

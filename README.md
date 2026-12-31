@@ -18,7 +18,7 @@ bash <(curl -LfsS https://raw.githubusercontent.com/weaponj/MTProxy/main/mtp.sh)
 
 ## 菜单功能
 
-首页显示服务状态、核心、端口和伪装域名，不显示密钥。保留原有快捷编号：
+首页显示系统、服务状态、核心、端口和伪装域名，不显示密钥。保留原有快捷编号：
 
 1. 安装 / 重装或切换核心
 2. 重设端口 / 域名（沿用重装流程，会更换密钥）
@@ -27,9 +27,8 @@ bash <(curl -LfsS https://raw.githubusercontent.com/weaponj/MTProxy/main/mtp.sh)
 5. 启动 / 重启服务
 6. 停止服务
 7. 卸载 MTProxy
-8. 查看最近 50 条服务日志（OpenRC 需已有日志文件）
+8. 连接诊断（服务、监听、密钥和拥塞控制），可选查看最近 50 条服务日志（OpenRC 需已有日志文件）
 9. 配置、更换或清除赞助频道 TAG（仅 Python）
-10. 只读诊断：服务、TCP 监听、Fake-TLS 密钥与域名、当前及可用拥塞控制算法
 
 输入 `0` 退出。重装和卸载默认取消，输入 `y` 确认。
 
@@ -45,7 +44,7 @@ bash <(curl -LfsS https://raw.githubusercontent.com/weaponj/MTProxy/main/mtp.sh)
 
 新装默认优先 TCP 443，已占用则选 8443，再冲突则尝试随机高端口。重装默认沿用原端口。域名只填主机名，不含协议、端口或路径。两种核心均使用 `ee` + 32 位十六进制随机值 + 域名十六进制编码，长度随域名变化。菜单 3 显示 `tg://` 和 IPv4 `https://t.me/proxy` 链接，链接含密钥，请勿公开日志或截图。仅检测到公网 IPv6 和对应端口 IPv6 监听时才尝试生成 IPv6 链接。
 
-连接超时先选 10，再看 8。监听不代表外网可达，还需检查云安全组、系统防火墙、NAT 端口映射和服务器时间。BBR 属于主机级设置，脚本只显示状态，不改 sysctl。
+连接超时选 8，输入 `y` 查看日志。监听不代表外网可达，还需检查云安全组、系统防火墙、NAT 端口映射和服务器时间。BBR 属于主机级设置，脚本只显示状态，不改 sysctl。
 
 ## 赞助频道（Python）
 
