@@ -1,0 +1,18 @@
+services:
+  mtg:
+    image: nineseconds/mtg:2.3.0
+    restart: unless-stopped
+    command: ["run", "/config/config.toml"]
+    ports:
+      - "${MTP_PORT:-443}:3128/tcp"
+    volumes:
+      - type: bind
+        source: ./config.toml
+        target: /config/config.toml
+        read_only: true
+        bind:
+          create_host_path: false
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
