@@ -256,11 +256,23 @@ enabled = false
 EOF
 }
 
+latest_revision() {
+    local api="https://api.github.com/repos/weaponj/MTProxy/commits/main?ts=$(date +%s)-$RANDOM"
+    if command -v curl >/dev/null 2>&1; then
+        curl -fsSL --max-time 12 -H 'Accept: application/vnd.github.sha' "$api"
+    else
+        wget -T 12 -t 1 -qO- --header='Accept: application/vnd.github.sha' "$api"
+    fi
+}
+
 update_script() {
-    local tmp url
-    url="${SCRIPT_URL}?update=$(date +%s)-${RANDOM}"
+    local tmp url sha
+    sha=$(latest_revision) && [[ $sha =~ ^[0-9a-f]{40}$ ]] || {
+        echo '无法确认 GitHub 最新提交，未更新。'; return 1
+    }
+    url="https://raw.githubusercontent.com/weaponj/MTProxy/$sha/mtp.sh"
     tmp=$(mktemp "${MTP_CMD}.XXXXXX") || { echo '更新失败：无法写入安装目录。'; return 1; }
-    echo '正在检查更新...'
+    echo "检查更新：${sha:0:7}"
     if ! download_file "$url" "$tmp" || ! grep -q '^SCRIPT_VERSION=' "$tmp" ||
        ! grep -q '^menu() {' "$tmp" || ! bash -n "$tmp"; then
         rm -f "$tmp"
